@@ -1,0 +1,1768 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>在线地图标注工具 · 自由绘制</title>
+    <style>
+        :root {
+            --bg: #1a1a2e;
+            --surface: #16213e;
+            --surface-light: #1a2744;
+            --border: #2a3a5c;
+            --text: #e0e0e0;
+            --text-secondary: #a0a8b8;
+            --accent: #4a90d9;
+            --accent-hover: #5aa0e9;
+            --danger: #e05555;
+            --danger-hover: #f06565;
+            --success: #4caf84;
+            --warning: #e8a840;
+            --toolbar-height: 52px;
+            --sidebar-width: 260px;
+            --radius: 8px;
+            --radius-sm: 5px;
+            --shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+            --transition: 0.2s ease;
+        }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        .toolbar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            z-index: 100;
+            flex-wrap: wrap;
+            min-height: var(--toolbar-height);
+            box-shadow: var(--shadow);
+        }
+        .toolbar .brand {
+            font-weight: 700;
+            font-size: 1.05rem;
+            color: #fff;
+            margin-right: 8px;
+            white-space: nowrap;
+            letter-spacing: 0.5px;
+        }
+        .toolbar .brand span {
+            color: var(--accent);
+        }
+        .toolbar .sep {
+            width: 1px;
+            height: 26px;
+            background: var(--border);
+            margin: 0 6px;
+            flex-shrink: 0;
+        }
+        .tool-btn {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 12px;
+            border-radius: var(--radius-sm);
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text);
+            cursor: pointer;
+            font-size: 0.88rem;
+            white-space: nowrap;
+            transition: all var(--transition);
+            font-family: inherit;
+            position: relative;
+        }
+        .tool-btn:hover {
+            background: var(--surface-light);
+            border-color: var(--border);
+        }
+        .tool-btn:active {
+            transform: scale(0.96);
+        }
+        .tool-btn.active {
+            background: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+            box-shadow: 0 0 10px rgba(74, 144, 217, 0.4);
+        }
+        .tool-btn.danger {
+            color: var(--danger);
+        }
+        .tool-btn.danger:hover {
+            background: rgba(224, 85, 85, 0.15);
+            border-color: var(--danger);
+        }
+        .tool-btn svg {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+        }
+        .btn-icon-only {
+            padding: 7px 9px;
+            gap: 0;
+        }
+        .color-dot {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            flex-shrink: 0;
+            transition: all var(--transition);
+        }
+        .color-picker-mini {
+            display: flex;
+            gap: 3px;
+            align-items: center;
+            padding: 4px 6px;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            position: relative;
+            background: var(--surface-light);
+            border: 1px solid var(--border);
+            transition: all var(--transition);
+        }
+        .color-picker-mini:hover {
+            border-color: var(--accent);
+        }
+        .color-options-dropdown {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 8px;
+            gap: 6px;
+            flex-wrap: wrap;
+            width: 170px;
+            z-index: 200;
+            box-shadow: var(--shadow);
+            margin-top: 4px;
+        }
+        .color-options-dropdown.show {
+            display: flex;
+        }
+        .color-option {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all var(--transition);
+            flex-shrink: 0;
+        }
+        .color-option:hover {
+            border-color: #fff;
+            transform: scale(1.15);
+        }
+        .color-option.selected {
+            border-color: #fff;
+            box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+        }
+        .main-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+        .canvas-wrapper {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background: #0d1117;
+            cursor: default;
+            min-width: 0;
+        }
+        .canvas-wrapper.grab-mode {
+            cursor: grab;
+        }
+        .canvas-wrapper.grabbing {
+            cursor: grabbing;
+        }
+        .canvas-wrapper.draw-mode {
+            cursor: crosshair;
+        }
+        .canvas-wrapper.piece-mode {
+            cursor: cell;
+        }
+        .canvas-wrapper.delete-mode {
+            cursor: pointer;
+        }
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        .canvas-hint {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.75);
+            color: #ccc;
+            padding: 8px 18px;
+            border-radius: 20px;
+            font-size: 0.82rem;
+            pointer-events: none;
+            transition: opacity 0.4s;
+            z-index: 10;
+            letter-spacing: 0.3px;
+        }
+        .canvas-hint.fading {
+            opacity: 0;
+        }
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--surface);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            z-index: 90;
+            box-shadow: var(--shadow);
+            flex-shrink: 0;
+            transition: transform 0.3s ease;
+        }
+        .sidebar-section {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        .sidebar-section h3 {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+        .sidebar-section label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            padding: 6px 0;
+            transition: color var(--transition);
+        }
+        .sidebar-section label:hover {
+            color: #fff;
+        }
+        .sidebar-section input[type="checkbox"] {
+            accent-color: var(--accent);
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+        .sidebar-section input[type="text"],
+        .sidebar-section select {
+            width: 100%;
+            padding: 8px 10px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface-light);
+            color: var(--text);
+            font-size: 0.88rem;
+            font-family: inherit;
+            transition: all var(--transition);
+        }
+        .sidebar-section input[type="text"]:focus,
+        .sidebar-section select:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 6px rgba(74, 144, 217, 0.3);
+        }
+        .piece-prop-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .piece-prop-row span {
+            font-size: 0.85rem;
+            white-space: nowrap;
+            color: var(--text-secondary);
+        }
+        .btn-sm {
+            padding: 6px 12px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface-light);
+            color: var(--text);
+            cursor: pointer;
+            font-size: 0.82rem;
+            font-family: inherit;
+            transition: all var(--transition);
+        }
+        .btn-sm:hover {
+            background: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+        }
+        .btn-sm.danger-sm {
+            border-color: var(--danger);
+            color: var(--danger);
+        }
+        .btn-sm.danger-sm:hover {
+            background: var(--danger);
+            color: #fff;
+        }
+        .no-selection {
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            text-align: center;
+            padding: 20px 0;
+            font-style: italic;
+        }
+        .piece-list-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 10px;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: all var(--transition);
+            font-size: 0.85rem;
+            margin: 2px 0;
+        }
+        .piece-list-item:hover {
+            background: var(--surface-light);
+        }
+        .piece-list-item.selected {
+            background: rgba(74, 144, 217, 0.25);
+            border: 1px solid var(--accent);
+        }
+        .piece-list-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .toast-container {
+            position: fixed;
+            top: 70px;
+            right: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            pointer-events: none;
+        }
+        .toast {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 10px 18px;
+            border-radius: var(--radius);
+            font-size: 0.88rem;
+            box-shadow: var(--shadow);
+            animation: slideIn 0.3s ease, fadeOut 0.4s ease 2.2s forwards;
+            pointer-events: auto;
+            max-width: 380px;
+        }
+        .toast.success {
+            border-color: var(--success);
+        }
+        .toast.error {
+            border-color: var(--danger);
+        }
+        @keyframes slideIn {
+            from { transform: translateX(120%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; transform: translateY(-10px); }
+        }
+        @media (max-width: 900px) {
+            .sidebar {
+                position: fixed;
+                right: 0;
+                top: var(--toolbar-height);
+                bottom: 0;
+                transform: translateX(100%);
+                width: 280px;
+                z-index: 150;
+            }
+            .sidebar.mobile-open {
+                transform: translateX(0);
+            }
+            .sidebar-toggle-mobile {
+                display: flex !important;
+            }
+            .toolbar {
+                gap: 3px;
+                padding: 6px 8px;
+            }
+            .tool-btn {
+                padding: 6px 8px;
+                font-size: 0.78rem;
+                gap: 3px;
+            }
+            .tool-btn svg {
+                width: 15px;
+                height: 15px;
+            }
+            .toolbar .brand {
+                font-size: 0.9rem;
+            }
+            .toolbar .sep {
+                margin: 0 2px;
+                height: 20px;
+            }
+            .hide-mobile {
+                display: none !important;
+            }
+            .canvas-hint {
+                bottom: 12px;
+                font-size: 0.7rem;
+                padding: 6px 12px;
+            }
+        }
+        @media (max-width: 500px) {
+            .toolbar {
+                padding: 4px 5px;
+                gap: 1px;
+                min-height: 42px;
+            }
+            .tool-btn {
+                padding: 5px 6px;
+                font-size: 0.7rem;
+                gap: 1px;
+                border-radius: 3px;
+            }
+            .tool-btn svg {
+                width: 13px;
+                height: 13px;
+            }
+            .toolbar .brand {
+                font-size: 0.75rem;
+                margin-right: 2px;
+            }
+            .color-picker-mini {
+                padding: 3px 4px;
+            }
+            .color-dot {
+                width: 10px;
+                height: 10px;
+            }
+        }
+        .sidebar-toggle-mobile {
+            display: none !important;
+            position: fixed;
+            right: 8px;
+            top: 60px;
+            z-index: 160;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text);
+            cursor: pointer;
+            font-size: 1.1rem;
+            align-items: center;
+            justify-content: center;
+            box-shadow: var(--shadow);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="toolbar" id="toolbar">
+        <span class="brand">🗺️ <span>MapMarker</span></span>
+        <span class="sep"></span>
+        <button class="tool-btn" id="btn-upload" title="上传地图图片">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span class="hide-mobile">上传地图</span>
+        </button>
+        <span class="sep"></span>
+        <button class="tool-btn active" id="btn-select" data-mode="select" title="选择/移动模式">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l7 18 2.5-7.5L21 12z"/></svg>
+            <span class="hide-mobile">选择</span>
+        </button>
+        <button class="tool-btn" id="btn-draw" data-mode="draw" title="自由绘制模式 (按住鼠标拖动画线)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 17 9 11 13 15 21 3"/><line x1="21" y1="3" x2="15" y2="3"/><line x1="21" y1="3" x2="21" y2="9"/></svg>
+            <span class="hide-mobile">画线</span>
+        </button>
+        <button class="tool-btn" id="btn-piece" data-mode="piece" title="添加棋子模式">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>
+            <span class="hide-mobile">棋子</span>
+        </button>
+        <button class="tool-btn danger" id="btn-delete" data-mode="delete" title="删除模式">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+            <span class="hide-mobile">删除</span>
+        </button>
+        <span class="sep"></span>
+        <div class="color-picker-mini" id="color-picker-trigger" title="当前颜色">
+            <span class="color-dot" id="current-color-dot" style="background:#e74c3c;"></span>
+            <span style="font-size:0.78rem;" class="hide-mobile">颜色</span>
+            <span style="font-size:0.6rem;">▼</span>
+            <div class="color-options-dropdown" id="color-dropdown"></div>
+        </div>
+        <select id="line-width-select" title="线条粗细" style="padding:5px 8px;border-radius:5px;border:1px solid var(--border);background:var(--surface-light);color:var(--text);font-size:0.82rem;cursor:pointer;font-family:inherit;">
+            <option value="1">细线 1px</option>
+            <option value="2">中等 2px</option>
+            <option value="3" selected>标准 3px</option>
+            <option value="5">粗线 5px</option>
+            <option value="8">超粗 8px</option>
+        </select>
+        <select id="line-style-select" title="线条样式" style="padding:5px 8px;border-radius:5px;border:1px solid var(--border);background:var(--surface-light);color:var(--text);font-size:0.82rem;cursor:pointer;font-family:inherit;">
+            <option value="solid">实线</option>
+            <option value="dashed">虚线</option>
+            <option value="dotted">点线</option>
+        </select>
+        <span class="sep"></span>
+        <button class="tool-btn btn-icon-only" id="btn-undo" title="撤销 (Ctrl+Z)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.5 17a9 9 0 102.5-7.7L1 10"/></svg>
+        </button>
+        <button class="tool-btn btn-icon-only" id="btn-redo" title="重做 (Ctrl+Y)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.5 17a9 9 0 11-2.5-7.7L23 10"/></svg>
+        </button>
+        <span class="sep"></span>
+        <button class="tool-btn" id="btn-export" title="导出为图片">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span class="hide-mobile">导出</span>
+        </button>
+        <button class="tool-btn" id="btn-clear" title="清除所有标注">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+            <span class="hide-mobile">清除</span>
+        </button>
+        <span class="sep"></span>
+        <button class="tool-btn btn-icon-only" id="btn-zoom-in" title="放大">+</button>
+        <button class="tool-btn btn-icon-only" id="btn-zoom-out" title="缩小">−</button>
+        <button class="tool-btn btn-icon-only" id="btn-zoom-fit" title="适应窗口">⊡</button>
+        <span style="font-size:0.8rem;color:var(--text-secondary);white-space:nowrap;" id="zoom-label">100%</span>
+    </div>
+
+    <button class="sidebar-toggle-mobile" id="btn-sidebar-toggle" title="属性面板">☰</button>
+
+    <div class="main-container">
+        <div class="canvas-wrapper" id="canvas-wrapper">
+            <canvas id="main-canvas"></canvas>
+            <div class="canvas-hint" id="canvas-hint">点击「上传地图」开始，或直接在画布上标注</div>
+        </div>
+        <div class="sidebar" id="sidebar">
+            <div class="sidebar-section">
+                <h3>📐 图层管理</h3>
+                <label><input type="checkbox" id="layer-lines" checked> 📝 线条图层</label>
+                <label><input type="checkbox" id="layer-pieces" checked> 🎯 棋子图层</label>
+            </div>
+            <div class="sidebar-section" id="piece-props-section">
+                <h3>🎯 棋子属性</h3>
+                <div class="no-selection" id="no-selection-msg">请选择一个棋子</div>
+                <div id="piece-props-form" style="display:none;">
+                    <div class="piece-prop-row">
+                        <span>名称:</span>
+                        <input type="text" id="piece-name-input" placeholder="棋子名称" maxlength="30">
+                    </div>
+                    <div class="piece-prop-row">
+                        <span>颜色:</span>
+                        <div class="color-picker-mini" id="piece-color-trigger" style="flex:1;">
+                            <span class="color-dot" id="piece-color-dot" style="background:#3498db;"></span>
+                            <span style="font-size:0.78rem;">选择颜色</span>
+                            <div class="color-options-dropdown" id="piece-color-dropdown"></div>
+                        </div>
+                    </div>
+                    <button class="btn-sm" id="btn-apply-piece-props" style="width:100%;margin-top:6px;">✅ 应用修改</button>
+                    <button class="btn-sm danger-sm" id="btn-delete-selected" style="width:100%;margin-top:4px;">🗑️ 删除此棋子</button>
+                </div>
+            </div>
+            <div class="sidebar-section">
+                <h3>📋 棋子列表</h3>
+                <div id="piece-list" style="max-height:200px;overflow-y:auto;">
+                    <div class="no-selection">暂无棋子</div>
+                </div>
+            </div>
+            <div class="sidebar-section">
+                <h3>📊 统计</h3>
+                <div style="font-size:0.85rem;color:var(--text-secondary);">
+                    <div>线条: <strong id="stat-lines">0</strong> 条</div>
+                    <div>棋子: <strong id="stat-pieces">0</strong> 个</div>
+                    <div>操作历史: <strong id="stat-history">0</strong> 步</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toast-container"></div>
+    <input type="file" id="file-input" accept="image/*,.svg" style="display:none;">
+
+    <script>
+        (function() {
+            const COLORS = ['#e74c3c', '#e67e22', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6', '#2c3e50'];
+            const COLOR_NAMES = ['红', '橙', '黄', '绿', '蓝', '紫', '黑'];
+            const DEFAULT_LINE_COLOR = '#e74c3c';
+            const DEFAULT_PIECE_COLOR = '#3498db';
+            const DEFAULT_LINE_WIDTH = 3;
+            const DEFAULT_LINE_STYLE = 'solid';
+            const PIECE_RADIUS = 16;
+            const HIT_TOLERANCE = 12;
+            const LINE_HIT_TOLERANCE = 10;
+            const MAX_HISTORY = 60;
+            const STORAGE_KEY_MAP = 'mapmarker_map_image_v2';
+            const STORAGE_KEY_DATA = 'mapmarker_data_v2';
+            const STORAGE_KEY_VIEW = 'mapmarker_view_v2';
+            const DRAW_SAMPLE_DIST = 3; // 像素采样距离
+
+            const canvasWrapper = document.getElementById('canvas-wrapper');
+            const canvas = document.getElementById('main-canvas');
+            const ctx = canvas.getContext('2d');
+            const hintEl = document.getElementById('canvas-hint');
+            const toastContainer = document.getElementById('toast-container');
+            const fileInput = document.getElementById('file-input');
+            const zoomLabel = document.getElementById('zoom-label');
+            const sidebar = document.getElementById('sidebar');
+            const btnSidebarToggle = document.getElementById('btn-sidebar-toggle');
+
+            let mapImage = null;
+            let mapImageNaturalWidth = 0;
+            let mapImageNaturalHeight = 0;
+            let lines = [];
+            let pieces = [];
+            let viewOffsetX = 0;
+            let viewOffsetY = 0;
+            let viewScale = 1;
+            let currentMode = 'select';
+            let currentLineColor = DEFAULT_LINE_COLOR;
+            let currentLineWidth = DEFAULT_LINE_WIDTH;
+            let currentLineStyle = DEFAULT_LINE_STYLE;
+            let currentPieceColor = DEFAULT_PIECE_COLOR;
+            let selectedPieceId = null;
+            let selectedLineId = null;
+            let isDrawing = false;
+            let drawingPoints = [];
+            let lastDrawScreenPos = null;
+            let isDraggingPiece = false;
+            let dragPieceId = null;
+            let dragStartMapX = 0;
+            let dragStartMapY = 0;
+            let dragPieceOrigX = 0;
+            let dragPieceOrigY = 0;
+            let isPanning = false;
+            let panStartX = 0;
+            let panStartY = 0;
+            let panStartOffsetX = 0;
+            let panStartOffsetY = 0;
+            let mouseMapX = 0;
+            let mouseMapY = 0;
+            let mouseOnCanvas = false;
+            let nextId = 1;
+            let historyStack = [];
+            let historyIndex = -1;
+            let hintTimeout = null;
+
+            function init() {
+                setupColorPickers();
+                setupEventListeners();
+                resizeCanvas();
+                loadFromStorage();
+                updateUI();
+                render();
+                updateHint('就绪 - 上传地图或开始标注 (画线模式为按住鼠标自由绘制)');
+            }
+
+            function resizeCanvas() {
+                const rect = canvasWrapper.getBoundingClientRect();
+                const w = rect.width;
+                const h = rect.height;
+                if (canvas.width !== w || canvas.height !== h) {
+                    canvas.width = w;
+                    canvas.height = h;
+                }
+            }
+
+            function screenToMap(sx, sy) {
+                const rect = canvas.getBoundingClientRect();
+                const cx = sx - rect.left;
+                const cy = sy - rect.top;
+                return {
+                    x: (cx - viewOffsetX) / viewScale,
+                    y: (cy - viewOffsetY) / viewScale
+                };
+            }
+
+            function mapToScreen(mx, my) {
+                return {
+                    x: mx * viewScale + viewOffsetX,
+                    y: my * viewScale + viewOffsetY
+                };
+            }
+
+            function getCanvasPos(e) {
+                const rect = canvas.getBoundingClientRect();
+                return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+            }
+
+            function render() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#1c1c28';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.save();
+                ctx.translate(viewOffsetX, viewOffsetY);
+                ctx.scale(viewScale, viewScale);
+
+                if (mapImage) {
+                    ctx.drawImage(mapImage, 0, 0, mapImageNaturalWidth, mapImageNaturalHeight);
+                } else {
+                    const gw = mapImageNaturalWidth || 2000;
+                    const gh = mapImageNaturalHeight || 1500;
+                    ctx.fillStyle = '#252535';
+                    ctx.fillRect(0, 0, gw, gh);
+                    ctx.strokeStyle = '#333348';
+                    ctx.lineWidth = 1 / viewScale;
+                    const gridSize = 50;
+                    for (let gx = 0; gx < gw; gx += gridSize) {
+                        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, gh); ctx.stroke();
+                    }
+                    for (let gy = 0; gy < gh; gy += gridSize) {
+                        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(gw, gy); ctx.stroke();
+                    }
+                    ctx.fillStyle = '#555';
+                    ctx.font = `${28}px 'Segoe UI','PingFang SC',sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.fillText('请上传地图图片', gw / 2, gh / 2 - 20);
+                    ctx.font = `${16}px 'Segoe UI','PingFang SC',sans-serif`;
+                    ctx.fillText('点击工具栏「上传地图」按钮', gw / 2, gh / 2 + 30);
+                }
+
+                const linesVisible = document.getElementById('layer-lines').checked;
+                if (linesVisible) {
+                    for (const line of lines) {
+                        if (line.visible === false) continue;
+                        drawLineOnMap(line, line.id === selectedLineId);
+                    }
+                }
+
+                const piecesVisible = document.getElementById('layer-pieces').checked;
+                if (piecesVisible) {
+                    for (const piece of pieces) {
+                        if (piece.visible === false) continue;
+                        drawPieceOnMap(piece, piece.id === selectedPieceId);
+                    }
+                }
+
+                // 正在绘制中的线条预览
+                if (isDrawing && drawingPoints.length >= 1) {
+                    ctx.strokeStyle = currentLineColor;
+                    ctx.lineWidth = currentLineWidth / viewScale;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    applyLineStyle(ctx, currentLineStyle, currentLineWidth / viewScale);
+                    ctx.beginPath();
+                    ctx.moveTo(drawingPoints[0].x, drawingPoints[0].y);
+                    for (let i = 1; i < drawingPoints.length; i++) {
+                        ctx.lineTo(drawingPoints[i].x, drawingPoints[i].y);
+                    }
+                    if (mouseOnCanvas && drawingPoints.length > 0) {
+                        ctx.lineTo(mouseMapX, mouseMapY);
+                    }
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                if (currentMode === 'piece' && mouseOnCanvas && !isDraggingPiece && !isPanning && !isDrawing) {
+                    ctx.fillStyle = currentPieceColor;
+                    ctx.globalAlpha = 0.55;
+                    ctx.beginPath();
+                    ctx.arc(mouseMapX, mouseMapY, PIECE_RADIUS / viewScale, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#fff';
+                    ctx.lineWidth = 2.5 / viewScale;
+                    ctx.stroke();
+                    ctx.globalAlpha = 1;
+                }
+
+                ctx.restore();
+                zoomLabel.textContent = Math.round(viewScale * 100) + '%';
+            }
+
+            function drawLineOnMap(line, isSelected) {
+                if (line.points.length < 2) return;
+                ctx.strokeStyle = isSelected ? '#fff' : line.color;
+                ctx.lineWidth = (isSelected ? line.width + 2 : line.width) / viewScale;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                applyLineStyle(ctx, line.style, line.width / viewScale);
+                if (isSelected) {
+                    ctx.shadowColor = line.color;
+                    ctx.shadowBlur = 8 / viewScale;
+                }
+                ctx.beginPath();
+                ctx.moveTo(line.points[0].x, line.points[0].y);
+                for (let i = 1; i < line.points.length; i++) {
+                    ctx.lineTo(line.points[i].x, line.points[i].y);
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.shadowBlur = 0;
+            }
+
+            function drawPieceOnMap(piece, isSelected) {
+                const r = PIECE_RADIUS / viewScale;
+                ctx.fillStyle = 'rgba(0,0,0,0.35)';
+                ctx.beginPath();
+                ctx.arc(piece.x + 1.5 / viewScale, piece.y + 1.5 / viewScale, r, 0, Math.PI * 2);
+                ctx.fill();
+                const grad = ctx.createRadialGradient(piece.x - r * 0.3, piece.y - r * 0.3, r * 0.1, piece.x, piece.y, r);
+                grad.addColorStop(0, lightenColor(piece.color, 40));
+                grad.addColorStop(1, piece.color);
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(piece.x, piece.y, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = isSelected ? '#fff' : 'rgba(255,255,255,0.7)';
+                ctx.lineWidth = (isSelected ? 3 : 2) / viewScale;
+                ctx.stroke();
+                if (isSelected) {
+                    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+                    ctx.lineWidth = 5 / viewScale;
+                    ctx.setLineDash([6 / viewScale, 3 / viewScale]);
+                    ctx.beginPath();
+                    ctx.arc(piece.x, piece.y, r + 6 / viewScale, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+                if (piece.name) {
+                    const fontSize = Math.max(10, 13 / viewScale);
+                    ctx.font = `bold ${fontSize}px 'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif`;
+                    ctx.textAlign = 'center';
+                    const textY = piece.y - r - 8 / viewScale;
+                    const tw = ctx.measureText(piece.name).width;
+                    const th = fontSize;
+                    const px = piece.x - tw / 2 - 6 / viewScale;
+                    const py = textY - th - 2 / viewScale;
+                    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                    if (ctx.roundRect) {
+                        ctx.beginPath();
+                        ctx.roundRect(px, py, tw + 12 / viewScale, th + 6 / viewScale, 4 / viewScale);
+                        ctx.fill();
+                    } else {
+                        ctx.fillRect(px, py, tw + 12 / viewScale, th + 6 / viewScale);
+                    }
+                    ctx.fillStyle = '#fff';
+                    ctx.fillText(piece.name, piece.x, textY);
+                }
+            }
+
+            function applyLineStyle(context, style, width) {
+                if (style === 'dashed') context.setLineDash([10 / viewScale, 6 / viewScale]);
+                else if (style === 'dotted') context.setLineDash([2 / viewScale, 5 / viewScale]);
+                else context.setLineDash([]);
+            }
+
+            function lightenColor(hex, percent) {
+                const num = parseInt(hex.replace('#', ''), 16);
+                const r = Math.min(255, (num >> 16) + percent);
+                const g = Math.min(255, ((num >> 8) & 0x00FF00) + percent);
+                const b = Math.min(255, (num & 0x0000FF) + percent);
+                return `rgb(${r},${g},${b})`;
+            }
+
+            function setupEventListeners() {
+                window.addEventListener('resize', () => { resizeCanvas(); render(); });
+                canvas.addEventListener('mousedown', onMouseDown);
+                canvas.addEventListener('mousemove', onMouseMove);
+                canvas.addEventListener('mouseup', onMouseUp);
+                canvas.addEventListener('dblclick', (e) => e.preventDefault()); // 屏蔽双击文本选择等
+                canvas.addEventListener('wheel', onWheel, { passive: false });
+                canvas.addEventListener('contextmenu', e => e.preventDefault());
+                canvas.addEventListener('mouseleave', () => { mouseOnCanvas = false; if (!isDraggingPiece && !isPanning && !isDrawing) render(); });
+                canvas.addEventListener('mouseenter', () => { mouseOnCanvas = true; });
+
+                canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+                canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+                canvas.addEventListener('touchend', onTouchEnd);
+                canvas.addEventListener('touchcancel', onTouchEnd);
+
+                document.getElementById('btn-upload').addEventListener('click', () => fileInput.click());
+                fileInput.addEventListener('change', handleFileUpload);
+                document.getElementById('btn-select').addEventListener('click', () => setMode('select'));
+                document.getElementById('btn-draw').addEventListener('click', () => setMode('draw'));
+                document.getElementById('btn-piece').addEventListener('click', () => setMode('piece'));
+                document.getElementById('btn-delete').addEventListener('click', () => setMode('delete'));
+                document.getElementById('btn-undo').addEventListener('click', undo);
+                document.getElementById('btn-redo').addEventListener('click', redo);
+                document.getElementById('btn-export').addEventListener('click', exportImage);
+                document.getElementById('btn-clear').addEventListener('click', clearAll);
+                document.getElementById('btn-zoom-in').addEventListener('click', () => zoomAtCenter(1.25));
+                document.getElementById('btn-zoom-out').addEventListener('click', () => zoomAtCenter(0.8));
+                document.getElementById('btn-zoom-fit').addEventListener('click', fitToScreen);
+                document.getElementById('line-width-select').addEventListener('change', function() { currentLineWidth = parseInt(this.value); });
+                document.getElementById('line-style-select').addEventListener('change', function() { currentLineStyle = this.value; });
+                document.getElementById('layer-lines').addEventListener('change', render);
+                document.getElementById('layer-pieces').addEventListener('change', render);
+                document.getElementById('btn-apply-piece-props').addEventListener('click', applyPieceProperties);
+                document.getElementById('btn-delete-selected').addEventListener('click', deleteSelectedPiece);
+                document.getElementById('btn-sidebar-toggle').addEventListener('click', toggleMobileSidebar);
+                document.addEventListener('keydown', onKeyDown);
+                setupPieceColorPicker();
+            }
+
+            function setupColorPickers() {
+                const dropdown = document.getElementById('color-dropdown');
+                const dot = document.getElementById('current-color-dot');
+                COLORS.forEach((color, i) => {
+                    const opt = document.createElement('div');
+                    opt.className = 'color-option';
+                    opt.style.background = color;
+                    opt.title = COLOR_NAMES[i];
+                    if (color === currentLineColor) opt.classList.add('selected');
+                    opt.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        currentLineColor = color;
+                        dot.style.background = color;
+                        dropdown.querySelectorAll('.color-option').forEach(o => o.classList.remove('selected'));
+                        opt.classList.add('selected');
+                        dropdown.classList.remove('show');
+                    });
+                    dropdown.appendChild(opt);
+                });
+                document.getElementById('color-picker-trigger').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    dropdown.classList.toggle('show');
+                });
+                document.addEventListener('click', () => dropdown.classList.remove('show'));
+            }
+
+            function setupPieceColorPicker() {
+                const dropdown = document.getElementById('piece-color-dropdown');
+                const dot = document.getElementById('piece-color-dot');
+                COLORS.forEach((color, i) => {
+                    const opt = document.createElement('div');
+                    opt.className = 'color-option';
+                    opt.style.background = color;
+                    opt.title = COLOR_NAMES[i];
+                    if (color === currentPieceColor) opt.classList.add('selected');
+                    opt.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        currentPieceColor = color;
+                        dot.style.background = color;
+                        dropdown.querySelectorAll('.color-option').forEach(o => o.classList.remove('selected'));
+                        opt.classList.add('selected');
+                        dropdown.classList.remove('show');
+                        if (selectedPieceId) {
+                            const piece = pieces.find(p => p.id === selectedPieceId);
+                            if (piece) { piece.color = color; saveHistory(); updateUI(); render(); }
+                        }
+                    });
+                    dropdown.appendChild(opt);
+                });
+                document.getElementById('piece-color-trigger').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    dropdown.classList.toggle('show');
+                });
+                document.addEventListener('click', () => dropdown.classList.remove('show'));
+            }
+
+            function onMouseDown(e) {
+                if (e.button === 1 || (e.button === 0 && e.altKey)) {
+                    isPanning = true;
+                    panStartX = e.clientX;
+                    panStartY = e.clientY;
+                    panStartOffsetX = viewOffsetX;
+                    panStartOffsetY = viewOffsetY;
+                    canvasWrapper.classList.add('grabbing');
+                    e.preventDefault();
+                    return;
+                }
+                if (e.button !== 0) return;
+
+                const mapPos = screenToMap(e.clientX, e.clientY);
+                if (currentMode === 'draw') {
+                    // 开始自由绘制
+                    isDrawing = true;
+                    drawingPoints = [{ x: mapPos.x, y: mapPos.y }];
+                    lastDrawScreenPos = { x: e.clientX, y: e.clientY };
+                    render();
+                    e.preventDefault();
+                } else if (currentMode === 'piece') {
+                    addPiece(mapPos.x, mapPos.y);
+                    render();
+                } else if (currentMode === 'delete') {
+                    const hitPiece = findPieceAt(mapPos.x, mapPos.y);
+                    const hitLine = findLineAt(mapPos.x, mapPos.y);
+                    if (hitPiece) deletePieceById(hitPiece.id);
+                    else if (hitLine) deleteLineById(hitLine.id);
+                    render();
+                } else if (currentMode === 'select') {
+                    const hitPiece = findPieceAt(mapPos.x, mapPos.y);
+                    if (hitPiece) {
+                        isDraggingPiece = true;
+                        dragPieceId = hitPiece.id;
+                        dragPieceOrigX = hitPiece.x;
+                        dragPieceOrigY = hitPiece.y;
+                        dragStartMapX = mapPos.x;
+                        dragStartMapY = mapPos.y;
+                        selectPiece(hitPiece.id);
+                        canvasWrapper.style.cursor = 'grabbing';
+                    } else {
+                        const hitLine = findLineAt(mapPos.x, mapPos.y);
+                        if (hitLine) selectLine(hitLine.id);
+                        else clearSelection();
+                        isPanning = true;
+                        panStartX = e.clientX;
+                        panStartY = e.clientY;
+                        panStartOffsetX = viewOffsetX;
+                        panStartOffsetY = viewOffsetY;
+                        canvasWrapper.classList.add('grabbing');
+                    }
+                }
+            }
+
+            function onMouseMove(e) {
+                const mapPos = screenToMap(e.clientX, e.clientY);
+                mouseMapX = mapPos.x;
+                mouseMapY = mapPos.y;
+                mouseOnCanvas = true;
+
+                if (isDrawing) {
+                    // 基于屏幕像素距离采样点，保证线条平滑且数据量可控
+                    if (lastDrawScreenPos && drawingPoints.length > 0) {
+                        const dx = e.clientX - lastDrawScreenPos.x;
+                        const dy = e.clientY - lastDrawScreenPos.y;
+                        if (dx * dx + dy * dy >= DRAW_SAMPLE_DIST * DRAW_SAMPLE_DIST) {
+                            drawingPoints.push({ x: mapPos.x, y: mapPos.y });
+                            lastDrawScreenPos = { x: e.clientX, y: e.clientY };
+                        }
+                    }
+                    render();
+                } else if (isDraggingPiece && dragPieceId) {
+                    const piece = pieces.find(p => p.id === dragPieceId);
+                    if (piece) {
+                        const dx = mapPos.x - dragStartMapX;
+                        const dy = mapPos.y - dragStartMapY;
+                        piece.x = dragPieceOrigX + dx;
+                        piece.y = dragPieceOrigY + dy;
+                        render();
+                    }
+                } else if (isPanning) {
+                    const dx = e.clientX - panStartX;
+                    const dy = e.clientY - panStartY;
+                    viewOffsetX = panStartOffsetX + dx;
+                    viewOffsetY = panStartOffsetY + dy;
+                    render();
+                } else if (currentMode === 'piece') {
+                    render();
+                } else if (currentMode === 'select') {
+                    const hitPiece = findPieceAt(mapPos.x, mapPos.y);
+                    canvasWrapper.style.cursor = hitPiece ? 'grab' : 'default';
+                }
+            }
+
+            function onMouseUp(e) {
+                if (isDrawing) {
+                    isDrawing = false;
+                    if (drawingPoints.length >= 2) {
+                        const newLine = {
+                            id: nextId++,
+                            points: [...drawingPoints],
+                            color: currentLineColor,
+                            width: currentLineWidth,
+                            style: currentLineStyle,
+                            visible: true
+                        };
+                        lines.push(newLine);
+                        saveHistory();
+                        updateUI();
+                        showToast('线条已添加', 'success');
+                    } else {
+                        showToast('线条过短，已忽略', 'error');
+                    }
+                    drawingPoints = [];
+                    lastDrawScreenPos = null;
+                    render();
+                }
+                if (isDraggingPiece && dragPieceId) {
+                    const piece = pieces.find(p => p.id === dragPieceId);
+                    if (piece && (piece.x !== dragPieceOrigX || piece.y !== dragPieceOrigY)) {
+                        saveHistory();
+                        updateUI();
+                        showToast('棋子已移动', 'success');
+                    }
+                    isDraggingPiece = false;
+                    dragPieceId = null;
+                    canvasWrapper.style.cursor = currentMode === 'select' ? 'default' : '';
+                    render();
+                }
+                if (isPanning) {
+                    isPanning = false;
+                    canvasWrapper.classList.remove('grabbing');
+                    saveViewState();
+                }
+            }
+
+            function onWheel(e) {
+                e.preventDefault();
+                const mapPos = screenToMap(e.clientX, e.clientY);
+                const zoomFactor = e.deltaY < 0 ? 1.12 : 0.89;
+                zoomAtPoint(mapPos.x, mapPos.y, zoomFactor);
+            }
+
+            function zoomAtPoint(mx, my, factor) {
+                const newScale = Math.max(0.05, Math.min(15, viewScale * factor));
+                const sx = mx * viewScale + viewOffsetX;
+                const sy = my * viewScale + viewOffsetY;
+                viewOffsetX = sx - mx * newScale;
+                viewOffsetY = sy - my * newScale;
+                viewScale = newScale;
+                saveViewState();
+                render();
+            }
+
+            function zoomAtCenter(factor) {
+                const rect = canvas.getBoundingClientRect();
+                const cx = rect.width / 2;
+                const cy = rect.height / 2;
+                const mapPos = screenToMap(cx + rect.left, cy + rect.top);
+                zoomAtPoint(mapPos.x, mapPos.y, factor);
+            }
+
+            function fitToScreen() {
+                if (!mapImage && mapImageNaturalWidth === 0) {
+                    viewScale = 1;
+                    viewOffsetX = 0;
+                    viewOffsetY = 0;
+                    render();
+                    return;
+                }
+                const mw = mapImageNaturalWidth || 2000;
+                const mh = mapImageNaturalHeight || 1500;
+                const rect = canvasWrapper.getBoundingClientRect();
+                const scaleX = (rect.width - 40) / mw;
+                const scaleY = (rect.height - 40) / mh;
+                viewScale = Math.min(scaleX, scaleY, 3);
+                viewOffsetX = (rect.width - mw * viewScale) / 2;
+                viewOffsetY = (rect.height - mh * viewScale) / 2;
+                saveViewState();
+                render();
+                showToast('已适应窗口', 'success');
+            }
+
+            let touchStartDist = null;
+            let touchStartScale = null;
+            let touchStartViewOffX = null;
+            let touchStartViewOffY = null;
+            let touchStartMidMap = null;
+
+            function onTouchStart(e) {
+                if (e.touches.length === 2) {
+                    const t1 = e.touches[0], t2 = e.touches[1];
+                    touchStartDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+                    touchStartScale = viewScale;
+                    touchStartViewOffX = viewOffsetX;
+                    touchStartViewOffY = viewOffsetY;
+                    const midX = (t1.clientX + t2.clientX) / 2;
+                    const midY = (t1.clientY + t2.clientY) / 2;
+                    touchStartMidMap = screenToMap(midX, midY);
+                    isPanning = false;
+                    isDraggingPiece = false;
+                    if (isDrawing) cancelDrawing();
+                    e.preventDefault();
+                } else if (e.touches.length === 1) {
+                    const t = e.touches[0];
+                    const mapPos = screenToMap(t.clientX, t.clientY);
+                    if (currentMode === 'draw') {
+                        isDrawing = true;
+                        drawingPoints = [{ x: mapPos.x, y: mapPos.y }];
+                        lastDrawScreenPos = { x: t.clientX, y: t.clientY };
+                        render();
+                        e.preventDefault();
+                    } else if (currentMode === 'piece') {
+                        addPiece(mapPos.x, mapPos.y);
+                        render();
+                        e.preventDefault();
+                    } else if (currentMode === 'delete') {
+                        const hitPiece = findPieceAt(mapPos.x, mapPos.y);
+                        const hitLine = findLineAt(mapPos.x, mapPos.y);
+                        if (hitPiece) deletePieceById(hitPiece.id);
+                        else if (hitLine) deleteLineById(hitLine.id);
+                        render();
+                        e.preventDefault();
+                    } else if (currentMode === 'select') {
+                        const hitPiece = findPieceAt(mapPos.x, mapPos.y);
+                        if (hitPiece) {
+                            isDraggingPiece = true;
+                            dragPieceId = hitPiece.id;
+                            dragPieceOrigX = hitPiece.x;
+                            dragPieceOrigY = hitPiece.y;
+                            dragStartMapX = mapPos.x;
+                            dragStartMapY = mapPos.y;
+                            selectPiece(hitPiece.id);
+                            e.preventDefault();
+                        } else {
+                            const hitLine = findLineAt(mapPos.x, mapPos.y);
+                            if (hitLine) selectLine(hitLine.id);
+                            else clearSelection();
+                            isPanning = true;
+                            panStartX = t.clientX;
+                            panStartY = t.clientY;
+                            panStartOffsetX = viewOffsetX;
+                            panStartOffsetY = viewOffsetY;
+                        }
+                    }
+                }
+            }
+
+            function onTouchMove(e) {
+                if (e.touches.length === 2 && touchStartDist) {
+                    const t1 = e.touches[0], t2 = e.touches[1];
+                    const newDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+                    const newScale = Math.max(0.05, Math.min(15, touchStartScale * (newDist / touchStartDist)));
+                    const midX = (t1.clientX + t2.clientX) / 2;
+                    const midY = (t1.clientY + t2.clientY) / 2;
+                    const sx = touchStartMidMap.x * touchStartScale + touchStartViewOffX;
+                    const sy = touchStartMidMap.y * touchStartScale + touchStartViewOffY;
+                    viewScale = newScale;
+                    viewOffsetX = sx - touchStartMidMap.x * newScale;
+                    viewOffsetY = sy - touchStartMidMap.y * newScale;
+                    render();
+                    e.preventDefault();
+                } else if (e.touches.length === 1 && isDrawing) {
+                    const t = e.touches[0];
+                    const mapPos = screenToMap(t.clientX, t.clientY);
+                    mouseMapX = mapPos.x; mouseMapY = mapPos.y;
+                    if (lastDrawScreenPos && drawingPoints.length > 0) {
+                        const dx = t.clientX - lastDrawScreenPos.x;
+                        const dy = t.clientY - lastDrawScreenPos.y;
+                        if (dx * dx + dy * dy >= DRAW_SAMPLE_DIST * DRAW_SAMPLE_DIST) {
+                            drawingPoints.push({ x: mapPos.x, y: mapPos.y });
+                            lastDrawScreenPos = { x: t.clientX, y: t.clientY };
+                        }
+                    }
+                    render();
+                    e.preventDefault();
+                } else if (e.touches.length === 1 && isDraggingPiece && dragPieceId) {
+                    const mapPos = screenToMap(e.touches[0].clientX, e.touches[0].clientY);
+                    const piece = pieces.find(p => p.id === dragPieceId);
+                    if (piece) {
+                        piece.x = dragPieceOrigX + (mapPos.x - dragStartMapX);
+                        piece.y = dragPieceOrigY + (mapPos.y - dragStartMapY);
+                        render();
+                    }
+                    e.preventDefault();
+                } else if (e.touches.length === 1 && isPanning) {
+                    const t = e.touches[0];
+                    viewOffsetX = panStartOffsetX + (t.clientX - panStartX);
+                    viewOffsetY = panStartOffsetY + (t.clientY - panStartY);
+                    render();
+                    e.preventDefault();
+                }
+            }
+
+            function onTouchEnd(e) {
+                if (e.touches.length === 0) {
+                    if (isDrawing) {
+                        isDrawing = false;
+                        if (drawingPoints.length >= 2) {
+                            const newLine = {
+                                id: nextId++,
+                                points: [...drawingPoints],
+                                color: currentLineColor,
+                                width: currentLineWidth,
+                                style: currentLineStyle,
+                                visible: true
+                            };
+                            lines.push(newLine);
+                            saveHistory();
+                            updateUI();
+                            showToast('线条已添加', 'success');
+                        } else {
+                            showToast('线条过短，已忽略', 'error');
+                        }
+                        drawingPoints = [];
+                        lastDrawScreenPos = null;
+                    }
+                    if (isDraggingPiece && dragPieceId) {
+                        const piece = pieces.find(p => p.id === dragPieceId);
+                        if (piece && (piece.x !== dragPieceOrigX || piece.y !== dragPieceOrigY)) {
+                            saveHistory();
+                            updateUI();
+                        }
+                    }
+                    if (isPanning) saveViewState();
+                    isDraggingPiece = false;
+                    dragPieceId = null;
+                    isPanning = false;
+                    touchStartDist = null;
+                    touchStartScale = null;
+                    render();
+                } else if (e.touches.length === 1) {
+                    touchStartDist = null;
+                    touchStartScale = null;
+                }
+            }
+
+            function onKeyDown(e) {
+                if (e.ctrlKey && e.key === 'z') { e.preventDefault(); undo(); }
+                else if ((e.ctrlKey && e.key === 'y') || (e.ctrlKey && e.shiftKey && e.key === 'z')) { e.preventDefault(); redo(); }
+                else if (e.key === 'Escape') {
+                    if (isDrawing) { cancelDrawing(); showToast('画线已取消', 'success'); }
+                    clearSelection();
+                    setMode('select');
+                } else if (e.key === 'Delete' && !e.ctrlKey) {
+                    if (selectedPieceId) deletePieceById(selectedPieceId);
+                    else if (selectedLineId) deleteLineById(selectedLineId);
+                    render();
+                } else if (e.key === '1') setMode('select');
+                else if (e.key === '2') setMode('draw');
+                else if (e.key === '3') setMode('piece');
+                else if (e.key === '4') setMode('delete');
+            }
+
+            function setMode(mode) {
+                if (isDrawing && mode !== 'draw') cancelDrawing();
+                currentMode = mode;
+                clearSelection();
+                isDraggingPiece = false;
+                dragPieceId = null;
+                isPanning = false;
+                document.querySelectorAll('[data-mode]').forEach(b => b.classList.remove('active'));
+                const btnMap = { select: 'btn-select', draw: 'btn-draw', piece: 'btn-piece', delete: 'btn-delete' };
+                const btnId = btnMap[mode];
+                if (btnId) document.getElementById(btnId).classList.add('active');
+                canvasWrapper.classList.remove('grab-mode', 'draw-mode', 'piece-mode', 'delete-mode', 'grabbing');
+                if (mode === 'select') canvasWrapper.classList.add('grab-mode');
+                if (mode === 'draw') canvasWrapper.classList.add('draw-mode');
+                if (mode === 'piece') canvasWrapper.classList.add('piece-mode');
+                if (mode === 'delete') canvasWrapper.classList.add('delete-mode');
+                canvasWrapper.style.cursor = '';
+                const hints = {
+                    select: '选择模式：拖拽棋子移动，拖拽空白平移地图，滚轮缩放',
+                    draw: '画线模式：按住鼠标左键并拖拽绘制线条，松开完成',
+                    piece: '棋子模式：点击地图放置棋子',
+                    delete: '删除模式：点击棋子或线条进行删除'
+                };
+                updateHint(hints[mode] || '');
+                render();
+            }
+
+            function cancelDrawing() {
+                isDrawing = false;
+                drawingPoints = [];
+                lastDrawScreenPos = null;
+                render();
+            }
+
+            function addPiece(x, y) {
+                const piece = {
+                    id: nextId++,
+                    x, y,
+                    color: currentPieceColor,
+                    name: `棋子${pieces.length + 1}`,
+                    visible: true
+                };
+                pieces.push(piece);
+                saveHistory();
+                updateUI();
+                selectPiece(piece.id);
+                showToast(`已添加: ${piece.name}`, 'success');
+                render();
+            }
+
+            function deletePieceById(id) {
+                const idx = pieces.findIndex(p => p.id === id);
+                if (idx >= 0) {
+                    const name = pieces[idx].name;
+                    pieces.splice(idx, 1);
+                    if (selectedPieceId === id) clearSelection();
+                    saveHistory();
+                    updateUI();
+                    showToast(`已删除: ${name}`, 'success');
+                }
+            }
+
+            function deleteLineById(id) {
+                const idx = lines.findIndex(l => l.id === id);
+                if (idx >= 0) {
+                    lines.splice(idx, 1);
+                    if (selectedLineId === id) clearSelection();
+                    saveHistory();
+                    updateUI();
+                    showToast('线条已删除', 'success');
+                }
+            }
+
+            function findPieceAt(mx, my) {
+                const tolerance = PIECE_RADIUS / viewScale + HIT_TOLERANCE / viewScale;
+                for (let i = pieces.length - 1; i >= 0; i--) {
+                    const p = pieces[i];
+                    if (p.visible === false) continue;
+                    if (Math.hypot(p.x - mx, p.y - my) < tolerance) return p;
+                }
+                return null;
+            }
+
+            function findLineAt(mx, my) {
+                const tolerance = LINE_HIT_TOLERANCE / viewScale;
+                for (let i = lines.length - 1; i >= 0; i--) {
+                    const line = lines[i];
+                    if (line.visible === false) continue;
+                    for (let j = 0; j < line.points.length - 1; j++) {
+                        const a = line.points[j], b = line.points[j + 1];
+                        if (pointToSegmentDist(mx, my, a.x, a.y, b.x, b.y) < tolerance) return line;
+                    }
+                }
+                return null;
+            }
+
+            function pointToSegmentDist(px, py, ax, ay, bx, by) {
+                const dx = bx - ax, dy = by - ay;
+                const lenSq = dx * dx + dy * dy;
+                if (lenSq === 0) return Math.hypot(px - ax, py - ay);
+                let t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+                t = Math.max(0, Math.min(1, t));
+                const cx = ax + t * dx, cy = ay + t * dy;
+                return Math.hypot(px - cx, py - cy);
+            }
+
+            function selectPiece(id) {
+                selectedPieceId = id;
+                selectedLineId = null;
+                const piece = pieces.find(p => p.id === id);
+                if (piece) {
+                    currentPieceColor = piece.color;
+                    document.getElementById('piece-color-dot').style.background = piece.color;
+                    document.getElementById('piece-name-input').value = piece.name;
+                    document.getElementById('piece-props-form').style.display = 'block';
+                    document.getElementById('no-selection-msg').style.display = 'none';
+                    const dropdown = document.getElementById('piece-color-dropdown');
+                    dropdown.querySelectorAll('.color-option').forEach(o => {
+                        o.classList.remove('selected');
+                        if (o.style.background === piece.color) o.classList.add('selected');
+                    });
+                }
+                updateUI();
+                render();
+            }
+
+            function selectLine(id) {
+                selectedLineId = id;
+                selectedPieceId = null;
+                document.getElementById('piece-props-form').style.display = 'none';
+                document.getElementById('no-selection-msg').style.display = 'block';
+                updateUI();
+                render();
+            }
+
+            function clearSelection() {
+                selectedPieceId = null;
+                selectedLineId = null;
+                document.getElementById('piece-props-form').style.display = 'none';
+                document.getElementById('no-selection-msg').style.display = 'block';
+                updateUI();
+                render();
+            }
+
+            function applyPieceProperties() {
+                if (!selectedPieceId) return;
+                const piece = pieces.find(p => p.id === selectedPieceId);
+                if (!piece) return;
+                const newName = document.getElementById('piece-name-input').value.trim();
+                if (newName) piece.name = newName;
+                piece.color = currentPieceColor;
+                saveHistory();
+                updateUI();
+                render();
+                showToast('棋子属性已更新', 'success');
+            }
+
+            function deleteSelectedPiece() {
+                if (selectedPieceId) { deletePieceById(selectedPieceId); render(); }
+            }
+
+            function saveHistory() {
+                historyStack = historyStack.slice(0, historyIndex + 1);
+                const snapshot = {
+                    lines: JSON.parse(JSON.stringify(lines)),
+                    pieces: JSON.parse(JSON.stringify(pieces)),
+                    nextId: nextId
+                };
+                historyStack.push(snapshot);
+                if (historyStack.length > MAX_HISTORY) historyStack.shift();
+                historyIndex = historyStack.length - 1;
+                updateUI();
+                autoSave();
+            }
+
+            function undo() {
+                if (isDrawing) cancelDrawing();
+                if (historyIndex <= 0) {
+                    if (historyStack.length === 1) {
+                        restoreSnapshot(historyStack[0]);
+                        historyIndex = 0;
+                        showToast('已撤销到初始状态', 'success');
+                    } else {
+                        showToast('无法继续撤销', 'error');
+                    }
+                    return;
+                }
+                historyIndex--;
+                restoreSnapshot(historyStack[historyIndex]);
+                clearSelection();
+                updateUI();
+                render();
+                autoSave();
+                showToast('已撤销', 'success');
+            }
+
+            function redo() {
+                if (isDrawing) cancelDrawing();
+                if (historyIndex >= historyStack.length - 1) {
+                    showToast('无法继续重做', 'error');
+                    return;
+                }
+                historyIndex++;
+                restoreSnapshot(historyStack[historyIndex]);
+                clearSelection();
+                updateUI();
+                render();
+                autoSave();
+                showToast('已重做', 'success');
+            }
+
+            function restoreSnapshot(snapshot) {
+                lines = JSON.parse(JSON.stringify(snapshot.lines));
+                pieces = JSON.parse(JSON.stringify(snapshot.pieces));
+                nextId = snapshot.nextId;
+            }
+
+            function clearAll() {
+                if (lines.length === 0 && pieces.length === 0) {
+                    showToast('没有可清除的标注', 'error');
+                    return;
+                }
+                if (confirm('确定要清除所有线条和棋子吗？此操作可以撤销。')) {
+                    lines = [];
+                    pieces = [];
+                    clearSelection();
+                    saveHistory();
+                    updateUI();
+                    render();
+                    showToast('已清除所有标注', 'success');
+                }
+            }
+
+            function exportImage() {
+                const hintWasVisible = hintEl.style.opacity !== '0';
+                hintEl.style.opacity = '0';
+                render();
+                const dataURL = canvas.toDataURL('image/png');
+                if (hintWasVisible) hintEl.style.opacity = '1';
+                const link = document.createElement('a');
+                link.download = `地图标注_${new Date().toISOString().slice(0,10)}.png`;
+                link.href = dataURL;
+                link.click();
+                showToast('地图已导出为PNG图片', 'success');
+                render();
+            }
+
+            function autoSave() {
+                try {
+                    const data = { lines, pieces, nextId, historyStack, historyIndex };
+                    localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(data));
+                    const viewData = { viewOffsetX, viewOffsetY, viewScale };
+                    localStorage.setItem(STORAGE_KEY_VIEW, JSON.stringify(viewData));
+                } catch (e) {
+                    try {
+                        const minimalData = { lines, pieces, nextId, historyStack: [], historyIndex: -1 };
+                        localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(minimalData));
+                    } catch (e2) { console.warn('本地存储失败:', e2.message); }
+                }
+            }
+
+            function loadFromStorage() {
+                try {
+                    const mapDataURL = localStorage.getItem(STORAGE_KEY_MAP);
+                    if (mapDataURL) {
+                        const img = new Image();
+                        img.onload = () => {
+                            mapImage = img;
+                            mapImageNaturalWidth = img.naturalWidth;
+                            mapImageNaturalHeight = img.naturalHeight;
+                            render();
+                        };
+                        img.onerror = () => { localStorage.removeItem(STORAGE_KEY_MAP); };
+                        img.src = mapDataURL;
+                    }
+                    const dataStr = localStorage.getItem(STORAGE_KEY_DATA);
+                    if (dataStr) {
+                        const data = JSON.parse(dataStr);
+                        lines = data.lines || [];
+                        pieces = data.pieces || [];
+                        nextId = data.nextId || 1;
+                        historyStack = data.historyStack || [];
+                        historyIndex = data.historyIndex !== undefined ? data.historyIndex : -1;
+                        if (historyStack.length === 0 && (lines.length > 0 || pieces.length > 0)) {
+                            historyStack = [{ lines: JSON.parse(JSON.stringify(lines)), pieces: JSON.parse(JSON.stringify(pieces)), nextId }];
+                            historyIndex = 0;
+                        }
+                    }
+                    const viewStr = localStorage.getItem(STORAGE_KEY_VIEW);
+                    if (viewStr) {
+                        const vd = JSON.parse(viewStr);
+                        viewOffsetX = vd.viewOffsetX || 0;
+                        viewOffsetY = vd.viewOffsetY || 0;
+                        viewScale = vd.viewScale || 1;
+                    }
+                } catch (e) { console.warn('加载存储数据失败:', e.message); }
+                updateUI();
+            }
+
+            function handleFileUpload(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                const validTypes = ['image/jpeg', 'image/png', 'image/svg+xml', 'image/gif', 'image/webp', 'image/bmp'];
+                const ext = file.name.split('.').pop().toLowerCase();
+                const validExts = ['jpg', 'jpeg', 'png', 'svg', 'gif', 'webp', 'bmp'];
+                if (!validTypes.includes(file.type) && !validExts.includes(ext)) {
+                    showToast('不支持的图片格式', 'error');
+                    fileInput.value = '';
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = function(ev) {
+                    const dataURL = ev.target.result;
+                    const img = new Image();
+                    img.onload = function() {
+                        mapImage = img;
+                        mapImageNaturalWidth = img.naturalWidth;
+                        mapImageNaturalHeight = img.naturalHeight;
+                        try { localStorage.setItem(STORAGE_KEY_MAP, dataURL); } catch (e) {}
+                        fitToScreen();
+                        updateUI();
+                        render();
+                        showToast(`地图已加载: ${file.name}`, 'success');
+                    };
+                    img.onerror = function() { showToast('图片加载失败', 'error'); };
+                    img.src = dataURL;
+                };
+                reader.readAsDataURL(file);
+                fileInput.value = '';
+            }
+
+            function updateUI() {
+                document.getElementById('stat-lines').textContent = lines.length;
+                document.getElementById('stat-pieces').textContent = pieces.length;
+                document.getElementById('stat-history').textContent = historyStack.length;
+                const listEl = document.getElementById('piece-list');
+                if (pieces.length === 0) {
+                    listEl.innerHTML = '<div class="no-selection">暂无棋子</div>';
+                } else {
+                    listEl.innerHTML = pieces.map(p => `
+                        <div class="piece-list-item ${p.id === selectedPieceId ? 'selected' : ''}" data-piece-id="${p.id}">
+                            <span class="piece-list-dot" style="background:${p.color};"></span>
+                            <span>${p.name}</span>
+                            <span style="margin-left:auto;font-size:0.7rem;color:var(--text-secondary);">ID:${p.id}</span>
+                        </div>
+                    `).join('');
+                    listEl.querySelectorAll('.piece-list-item').forEach(el => {
+                        el.addEventListener('click', () => {
+                            const id = parseInt(el.dataset.pieceId);
+                            selectPiece(id);
+                            const piece = pieces.find(p => p.id === id);
+                            if (piece) {
+                                const spos = mapToScreen(piece.x, piece.y);
+                                const rect = canvas.getBoundingClientRect();
+                                if (spos.x < 0 || spos.x > rect.width || spos.y < 0 || spos.y > rect.height) {
+                                    viewOffsetX = rect.width / 2 - piece.x * viewScale;
+                                    viewOffsetY = rect.height / 2 - piece.y * viewScale;
+                                    render();
+                                }
+                            }
+                        });
+                    });
+                }
+                if (selectedPieceId) {
+                    const piece = pieces.find(p => p.id === selectedPieceId);
+                    if (piece) {
+                        document.getElementById('piece-name-input').value = piece.name;
+                        document.getElementById('piece-color-dot').style.background = piece.color;
+                        currentPieceColor = piece.color;
+                        document.getElementById('piece-props-form').style.display = 'block';
+                        document.getElementById('no-selection-msg').style.display = 'none';
+                    }
+                } else {
+                    document.getElementById('piece-props-form').style.display = 'none';
+                    document.getElementById('no-selection-msg').style.display = 'block';
+                }
+                document.getElementById('btn-undo').style.opacity = historyIndex > 0 ? 1 : 0.4;
+                document.getElementById('btn-redo').style.opacity = historyIndex < historyStack.length - 1 ? 1 : 0.4;
+            }
+
+            function updateHint(msg) {
+                hintEl.textContent = msg;
+                hintEl.classList.remove('fading');
+                if (hintTimeout) clearTimeout(hintTimeout);
+                hintTimeout = setTimeout(() => hintEl.classList.add('fading'), 4000);
+            }
+
+            function toggleMobileSidebar() {
+                sidebar.classList.toggle('mobile-open');
+            }
+
+            function showToast(message, type = '') {
+                const toast = document.createElement('div');
+                toast.className = `toast ${type}`;
+                toast.textContent = message;
+                toastContainer.appendChild(toast);
+                setTimeout(() => { if (toast.parentNode) toast.remove(); }, 2800);
+            }
+
+            function bootstrap() {
+                resizeCanvas();
+                if (historyStack.length === 0) {
+                    historyStack = [{ lines: JSON.parse(JSON.stringify(lines)), pieces: JSON.parse(JSON.stringify(pieces)), nextId }];
+                    historyIndex = 0;
+                }
+                setMode('select');
+                updateUI();
+                render();
+                if (mapImage) setTimeout(fitToScreen, 300);
+            }
+
+            if (!ctx.roundRect) {
+                ctx.roundRect = function(x, y, w, h, r) {
+                    if (typeof r === 'number') r = { tl: r, tr: r, br: r, bl: r };
+                    ctx.beginPath();
+                    ctx.moveTo(x + r.tl, y);
+                    ctx.lineTo(x + w - r.tr, y);
+                    ctx.quadraticCurveTo(x + w, y, x + w, y + r.tr);
+                    ctx.lineTo(x + w, y + h - r.br);
+                    ctx.quadraticCurveTo(x + w, y + h, x + w - r.br, y + h);
+                    ctx.lineTo(x + r.bl, y + h);
+                    ctx.quadraticCurveTo(x, y + h, x, y + h - r.bl);
+                    ctx.lineTo(x, y + r.tl);
+                    ctx.quadraticCurveTo(x, y, x + r.tl, y);
+                    ctx.closePath();
+                };
+            }
+
+            init();
+            bootstrap();
+            console.log('🗺️ MapMarker 自由绘制版已就绪');
+        })();
+    </script>
+</body>
+</html>
